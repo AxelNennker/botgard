@@ -241,3 +241,20 @@ class TestAllViews(TestBase):
                         print(f"ERROR IN VIEW {url_name}: {type(e).__name__}: {e}")
                         raise
 
+    def test_static_views(self):
+        """
+        Verify that static files are properly served with correct MIME types
+        outside i18n_patterns.
+        """
+        response = self.client.get("/static/admin/css/base.css")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("Content-Type"), "text/css")
+
+        response = self.client.get("/static/config_tables/jquery-3.5.1.min.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("javascript", response.headers.get("Content-Type"))
+
+        response = self.client.get("/static/non_existent_file.xyz")
+        self.assertEqual(response.status_code, 404)
+
+

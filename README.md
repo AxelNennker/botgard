@@ -123,6 +123,26 @@ sudo -u postgres psql -c "CREATE EXTENSION IF NOT EXISTS postgis;" template1
 [Dockerfile](/Dockerfile) and [app/start-server.sh](app/start-server.sh) 
 are the entry points.
 
+#### Quickstart: Running the Sample App in Docker
+
+A fault-tolerant helper script is included to automatically build the Docker image, run migrations, populate demo data, provision an admin user, and manage the container lifecycle:
+
+```bash
+./run-docker.sh
+```
+
+Once initialized, navigate to [http://localhost:8000/admin/](http://localhost:8000/admin/) and log in with default credentials (`admin` / `admin12345`).
+
+Common script options:
+- `./run-docker.sh -d` — Run in the background (detached mode).
+- `./run-docker.sh --open` — Automatically open the browser once the application is ready.
+- `./run-docker.sh -p 8080` — Bind to a custom host port (e.g. 8080).
+- `./run-docker.sh --build` — Force a rebuild of the Docker image.
+- `./run-docker.sh --reset` — Remove the existing container and re-initialize from scratch.
+- `./run-docker.sh --stop` — Stop the running BotGard container.
+- `./run-docker.sh --logs` — View and stream container logs.
+- `./run-docker.sh --status` — Display container health and connection details.
+
 Please note that `.env` files are not put into the docker container (ignored by the `.dockerignore` file). 
 For CI deployment, please use **environment variables** or generate an `.env` file during deployment. 
 
