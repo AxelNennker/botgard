@@ -51,9 +51,17 @@ username = os.environ['DJANGO_SUPERUSER_USERNAME']
 password = os.environ['DJANGO_SUPERUSER_PASSWORD']
 email = os.environ.get('DJANGO_SUPERUSER_EMAIL', 'admin@example.com')
 
-if not User.objects.filter(username=username).exists():
+user = User.objects.filter(username=username).first()
+if not user:
     User.objects.create_superuser(username=username, password=password, email=email)
     print(f"Superuser '{username}' created successfully.")
+else:
+    user.set_password(password)
+    user.email = email
+    user.is_staff = True
+    user.is_superuser = True
+    user.save()
+    print(f"Superuser '{username}' updated successfully.")
 EOF
 fi
 

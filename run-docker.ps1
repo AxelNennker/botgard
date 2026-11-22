@@ -209,6 +209,14 @@ if ($Reset -and $ContainerExists) {
     docker rm -f $ContainerName | Out-Null
     $ContainerExists = $false
     $ContainerIsRunning = $false
+} elseif ($ContainerExists) {
+    $existingPort = docker inspect -f '{{with index .HostConfig.PortBindings "8000/tcp"}}{{with index . 0}}{{.HostPort}}{{end}}{{end}}' $ContainerName 2>$null
+    if ($existingPort -and $existingPort -ne "$Port") {
+        Write-Info "Container '$ContainerName' is bound to port $existingPort, but port $Port was requested. Recreating container..."
+        docker rm -f $ContainerName | Out-Null
+        $ContainerExists = $false
+        $ContainerIsRunning = $false
+    }
 }
 
 if (-not $ContainerIsRunning -and (Test-PortInUse $Port)) {

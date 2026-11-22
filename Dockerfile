@@ -31,6 +31,8 @@ COPY --chown=appuser:appuser ./app /app
 
 RUN chmod 0755 /app/start-server.sh
 
+ENV DJANGO_SETTINGS_MODULE=BotGard.settings
+
 USER appuser
 
 # Pre-compile static files and initialize SQLite database with demo data at build time
@@ -38,7 +40,7 @@ RUN python manage.py collectstatic --no-input && \
     python manage.py migrate && \
     python manage.py botgard_update_config && \
     python manage.py botgard_demo_data && \
-    python -c "import django; django.setup(); from django.contrib.auth import get_user_model; User = get_user_model(); User.objects.filter(username='admin').exists() or User.objects.create_superuser('admin', 'admin@example.com', 'admin12345')" && \
+    python -c "import os, django; os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'BotGard.settings'); django.setup(); from django.contrib.auth import get_user_model; User = get_user_model(); User.objects.filter(username='admin').exists() or User.objects.create_superuser('admin', 'admin@example.com', 'admin12345')" && \
     touch /app/.botgard_initialized
 
 ENTRYPOINT ["/app/start-server.sh"]
