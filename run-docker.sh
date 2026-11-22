@@ -265,8 +265,13 @@ fi
 # ------------------------------------------------------------------------------
 # Start or Create Container
 # ------------------------------------------------------------------------------
+READY=0
 if [[ ${CONTAINER_IS_RUNNING} -eq 1 ]]; then
   log_info "Container '${CONTAINER_NAME}' is already running."
+  HTTP_CODE=$(curl -s -m 2 -o /dev/null -w "%{http_code}" "http://127.0.0.1:${HOST_PORT}/" 2>/dev/null || echo "000")
+  if [[ "${HTTP_CODE}" =~ ^(200|301|302|404)$ ]]; then
+    READY=1
+  fi
 elif [[ ${CONTAINER_EXISTS} -eq 1 ]]; then
   log_info "Starting existing container '${CONTAINER_NAME}'..."
   docker start "${CONTAINER_NAME}" >/dev/null
@@ -286,39 +291,45 @@ fi
 # ------------------------------------------------------------------------------
 # Health check polling
 # ------------------------------------------------------------------------------
-log_info "Waiting for BotGard to initialize (migrations, static files, demo data)..."
+if [[ ${READY} -eq 1 ]]; then
+  log_success "BotGard is responsive on http://localhost:${HOST_PORT}/"
+else
+  log_info "Waiting for BotGard to initialize..."
 
-MAX_ATTEMPTS=90
-READY=0
+  MAX_ATTEMPTS=240
 
-for ((i=1; i<=MAX_ATTEMPTS; i++)); do
-  # Check if container died prematurely
-  CURRENT_STATE=$(docker inspect -f '{{.State.Status}}' "${CONTAINER_NAME}" 2>/dev/null || echo "not_found")
-  if [[ "${CURRENT_STATE}" != "running" ]]; then
-    echo ""
-    log_error "Container '${CONTAINER_NAME}' exited unexpectedly with status '${CURRENT_STATE}'."
+  for ((i=1; i<=MAX_ATTEMPTS; i++)); do
+    # Check if container died prematurely
+    CURRENT_STATE=$(docker inspect -f '{{.State.Status}}' "${CONTAINER_NAME}" 2>/dev/null || echo "not_found")
+    if [[ "${CURRENT_STATE}" != "running" ]]; then
+      echo ""
+      log_error "Container '${CONTAINER_NAME}' exited unexpectedly with status '${CURRENT_STATE}'."
+      echo -e "${YELLOW}--- Container Logs ---${NC}"
+      docker logs --tail 40 "${CONTAINER_NAME}"
+      fatal "Application failed to start. See logs above."
+    fi
+
+    # Check if HTTP endpoint is responding
+    HTTP_CODE=$(curl -s -m 2 -o /dev/null -w "%{http_code}" "http://127.0.0.1:${HOST_PORT}/" 2>/dev/null || echo "000")
+    if [[ "${HTTP_CODE}" =~ ^(200|301|302|404)$ ]]; then
+      READY=1
+      break
+    fi
+
+    echo -n "."
+    sleep 1
+  done
+  echo ""
+
+  if [[ ${READY} -ne 1 ]]; then
+    log_error "Timed out waiting for BotGard to respond at http://localhost:${HOST_PORT}/"
     echo -e "${YELLOW}--- Container Logs ---${NC}"
     docker logs --tail 40 "${CONTAINER_NAME}"
-    fatal "Application failed to start. See logs above."
+    echo ""
+    log_warn "The container is still running and may just need a bit more time to finish initialization on slower disks."
+    log_warn "You can monitor progress with: docker logs -f ${CONTAINER_NAME}"
+    fatal "Startup timed out after ${MAX_ATTEMPTS} seconds."
   fi
-
-  # Check if HTTP endpoint is responding
-  HTTP_CODE=$(curl -s -m 2 -o /dev/null -w "%{http_code}" "http://127.0.0.1:${HOST_PORT}/" 2>/dev/null || echo "000")
-  if [[ "${HTTP_CODE}" =~ ^(200|301|302|404)$ ]]; then
-    READY=1
-    break
-  fi
-
-  echo -n "."
-  sleep 1
-done
-echo ""
-
-if [[ ${READY} -ne 1 ]]; then
-  log_error "Timed out waiting for BotGard to respond at http://localhost:${HOST_PORT}/"
-  echo -e "${YELLOW}--- Container Logs ---${NC}"
-  docker logs --tail 40 "${CONTAINER_NAME}"
-  fatal "Startup timed out after ${MAX_ATTEMPTS} seconds."
 fi
 
 # ------------------------------------------------------------------------------

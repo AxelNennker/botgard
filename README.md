@@ -127,21 +127,27 @@ are the entry points.
 
 A fault-tolerant helper script is included to automatically build the Docker image, run migrations, populate demo data, provision an admin user, and manage the container lifecycle:
 
+**Linux / macOS (Bash):**
 ```bash
 ./run-docker.sh
 ```
 
+**Windows (PowerShell):**
+```powershell
+.\run-docker.ps1
+```
+
 Once initialized, navigate to [http://localhost:8000/admin/](http://localhost:8000/admin/) and log in with default credentials (`admin` / `admin12345`).
 
-Common script options:
-- `./run-docker.sh -d` — Run in the background (detached mode).
-- `./run-docker.sh --open` — Automatically open the browser once the application is ready.
-- `./run-docker.sh -p 8080` — Bind to a custom host port (e.g. 8080).
-- `./run-docker.sh --build` — Force a rebuild of the Docker image.
-- `./run-docker.sh --reset` — Remove the existing container and re-initialize from scratch.
-- `./run-docker.sh --stop` — Stop the running BotGard container.
-- `./run-docker.sh --logs` — View and stream container logs.
-- `./run-docker.sh --status` — Display container health and connection details.
+Common script options (available for both `./run-docker.sh` and `.\run-docker.ps1`):
+- `-d` / `-Detach` — Run in the background (detached mode).
+- `--open` / `-Open` — Automatically open the browser once the application is ready.
+- `-p 8080` / `-Port 8080` — Bind to a custom host port (e.g. 8080).
+- `-b` / `-Build` — Force a rebuild of the Docker image.
+- `-r` / `-Reset` — Remove the existing container and re-initialize from scratch.
+- `--stop` / `-Stop` — Stop the running BotGard container.
+- `--logs` / `-Logs` — View and stream container logs.
+- `--status` / `-Status` — Display container health and connection details.
 
 Please note that `.env` files are not put into the docker container (ignored by the `.dockerignore` file). 
 For CI deployment, please use **environment variables** or generate an `.env` file during deployment. 
