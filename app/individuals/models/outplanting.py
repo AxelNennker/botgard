@@ -7,6 +7,7 @@ from django.dispatch import receiver
 import django.contrib.gis.db.models as gis_models
 from django.contrib.gis.geos import Point
 import django.contrib.gis.forms as gis_forms
+from django import forms
 
 from geo.util import geo_coord_to_html
 from .individual import Individual
@@ -14,12 +15,15 @@ from .territory import Department
 from config_tables.admin import configurable, Configurable
 from ajax.autocomplete import AutoCompleteForm
 from geo.widgets import BotGardOpenLayersWidget
+from BotGard import BotGardBaseModel
 
 
-class Outplanting(models.Model, Configurable):
+class Outplanting(BotGardBaseModel(unique_name="outplanting")):
     class Meta:
         verbose_name = _("Outplanting")
         verbose_name_plural = _("Outplantings")
+
+    _id_field = "full_name_generated"
 
     individual = models.ForeignKey(Individual, verbose_name=_("individual"), on_delete=models.CASCADE)
     department = models.ForeignKey('individuals.Department', verbose_name=_("department"),
@@ -33,22 +37,36 @@ class Outplanting(models.Model, Configurable):
     )
     seeded_date = models.DateField(verbose_name=_("sowing date"), blank=True, null=True)
     date = models.DateField(verbose_name=_("bed out date"), blank=True, null=True)
+    inventory_date = models.DateField(verbose_name=_("inventory date"), blank=True, null=True)
     plant_died = models.DateField(verbose_name=_("plant died on"), blank=True, null=True)
-    comment = models.CharField(
+    comment = models.TextField(
         verbose_name=_("comment"),
-        max_length=256, null=True, blank=True,
+        null=True, blank=True,
+    )
+
+    full_name_generated = models.CharField(
+        verbose_name=_("name"),
+        max_length=64,
+        default="",
+        editable=False,
     )
 
     def __str__(self):
+        return self.full_name_generated or self._calc_full_name()
+
+    def _calc_full_name(self) -> str:
         if self.department is None:
-            name = _("Outplanting") + f" {self.pk}"
+            name = f"{self.pk}"
         else:
             name = self.department.full_code
 
-        if self.date is None:
-            return 'xx %s' % name
-        else:
-            return '%d-%d-%d %s' % (self.date.year, self.date.month, self.date.day, name)
+        if date := (self.date or self.seeded_date):
+            name = f"{name} {date}"
+
+        return f"{name} {self.individual.id_name_generated}"[:64]
+
+    def get_label_filename(self) -> str:
+        return self.individual.get_label_filename()
 
     def is_alive(self, strong=False):
         """Runtime (non-DB) check for 'aliveness'"""
@@ -80,6 +98,12 @@ class Outplanting(models.Model, Configurable):
         return mark_safe('<a href="%s">%s</a>' % (url, self.individual.ipen_generated))
     individual_link_decorator.short_description = _("individual")
     individual_link_decorator.admin_order_field = "individual__ipen_generated"
+
+    @configurable
+    def species_decorator(self):
+        return self.individual.species.full_name_generated
+    species_decorator.short_description = _('species')
+    species_decorator.admin_order_field = "individual__species__full_name_generated"
 
     @configurable
     def family_single(self):
@@ -115,6 +139,23 @@ class Outplanting(models.Model, Configurable):
     map_decorator.short_description = _("Map")
     map_decorator.exclude_csv = True
 
+    @configurable
+    def label_decorator(self):
+        from labels import label_link_decorator
+        return label_link_decorator(
+            "outplanting", self.pk, self.full_name_generated
+        )
+    label_decorator.short_description = _("label")
+    label_decorator.exclude_csv = True
+
+    def outplanting_audit_table(self, with_html: bool = True):
+        return self.individual.outplanting_audit_table(with_html=with_html, outplanting_pk=self.pk)
+
+    def save(self, *args, **kwargs):
+        self.full_name_generated = self._calc_full_name()
+        super().save(*args, **kwargs)
+
+
 class OutplantingForm(AutoCompleteForm(Outplanting)):
     exclude_autocomplete = ["department"]
     location = gis_forms.PointField(
@@ -126,6 +167,13 @@ class OutplantingForm(AutoCompleteForm(Outplanting)):
         ),
         required=False,
     )
+    class Meta:
+        widgets = {
+            "comment": forms.Textarea(attrs={
+                "style": "min-width: 240px; width: 240px; height: 175px",
+            })
+        }
+
 
 
 def _recalc_outplanting_fields(outplanting, exclude_outplanting=None):
@@ -152,14 +200,18 @@ def _recalc_outplanting_fields(outplanting, exclude_outplanting=None):
         pass
 
 
+_RECEIVE_OUTPLANTING_SIGNALS = True
+
 @receiver(post_save, sender=Outplanting)
 def on_outplanting_save(sender, instance, **kwargs):
-    #print("OUTPLANTING POSTSAVE %s %s %s" % (sender, instance, kwargs))
-    _recalc_outplanting_fields(instance)
+    if _RECEIVE_OUTPLANTING_SIGNALS:
+        #print("OUTPLANTING POSTSAVE %s %s %s" % (sender, instance, kwargs))
+        _recalc_outplanting_fields(instance)
 
 
 @receiver(pre_delete, sender=Outplanting)
 def on_outplanting_delete(sender, instance, **kwargs):
-    #print("DELETE %s %s %s" % (sender, instance, kwargs))
-    _recalc_outplanting_fields(instance, exclude_outplanting=instance)
+    if _RECEIVE_OUTPLANTING_SIGNALS:
+        # print("DELETE %s %s %s" % (sender, instance, kwargs))
+        _recalc_outplanting_fields(instance, exclude_outplanting=instance)
 
